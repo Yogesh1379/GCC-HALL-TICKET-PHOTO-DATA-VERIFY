@@ -1,0 +1,114 @@
+package com.photo.detector;
+
+import java.io.*;
+import java.util.*;
+import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.util.IOUtils;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
+import org.apache.poi.xssf.usermodel.XSSFWorkbook;
+
+public class read_excel1 {
+    static String inputFile = "C:\\Users\\User\\Desktop\\mumbai - Copy.xlsx";
+    static String outputFile = "C:\\Users\\User\\Desktop\\DuplicateSeatNumbers.xlsx";
+
+    public static void main(String[] args) throws IOException {
+        FileInputStream fis = new FileInputStream(inputFile);
+        Workbook workbook = new XSSFWorkbook(fis);
+        Sheet sheet = workbook.getSheetAt(0);
+        DataFormatter df = new DataFormatter();
+
+        // ---------------- Duplicate Seat Number Check ----------------
+        Map<String, List<Row>> seatNumberMap = new HashMap<>();
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null) continue;
+            String seatNumber = df.formatCellValue(row.getCell(15));
+            if (seatNumber == null || seatNumber.isEmpty()) continue;
+            seatNumberMap.computeIfAbsent(seatNumber, k -> new ArrayList<>()).add(row);
+        }
+
+        Workbook workbook1 = new SXSSFWorkbook();
+        IOUtils.setByteArrayMaxOverride(200000000);
+        Sheet duplicateSheet = workbook1.createSheet("DuplicateSeats");
+
+        Row header = duplicateSheet.createRow(0);
+        header.createCell(0).setCellValue("SeatNumber");
+        header.createCell(1).setCellValue("Password");
+        header.createCell(2).setCellValue("Institute Code");
+        header.createCell(3).setCellValue("Institute Name");
+        header.createCell(4).setCellValue("Student Name");
+        header.createCell(5).setCellValue("StudentUniqueId");
+
+        int rowIndex = 1;
+        for (Map.Entry<String, List<Row>> entry : seatNumberMap.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                for (Row row : entry.getValue()) {
+                    Row outRow = duplicateSheet.createRow(rowIndex++);
+                    outRow.createCell(0).setCellValue(entry.getKey());
+                    outRow.createCell(1).setCellValue(df.formatCellValue(row.getCell(16)));
+                    outRow.createCell(2).setCellValue(df.formatCellValue(row.getCell(21)));
+                    outRow.createCell(3).setCellValue(df.formatCellValue(row.getCell(1)));
+                    outRow.createCell(4).setCellValue(df.formatCellValue(row.getCell(3)));
+                    outRow.createCell(5).setCellValue(df.formatCellValue(row.getCell(5)));
+                }
+            }
+        }
+
+        // ---------------- Same Student + Mother Name + Batch + CentreCode but different course ----------------
+        Map<String, Set<String>> studentMap = new HashMap<>();
+        Map<String, List<Row>> rowMap = new HashMap<>();
+
+        for (int i = 1; i <= sheet.getLastRowNum(); i++) {
+            Row row = sheet.getRow(i);
+            if (row == null) continue;
+
+            String studentName = df.formatCellValue(row.getCell(3)).trim();
+            String motherName = df.formatCellValue(row.getCell(4)).trim();
+            String batch = df.formatCellValue(row.getCell(6)).trim();
+            String centreCode = df.formatCellValue(row.getCell(0)).trim();
+            String course = df.formatCellValue(row.getCell(2)).trim();
+
+            if (studentName.isEmpty() || motherName.isEmpty() || batch.isEmpty() || centreCode.isEmpty())
+                continue;
+
+            String key = studentName + "|" + motherName + "|" + batch + "|" + centreCode;
+
+            studentMap.computeIfAbsent(key, k -> new HashSet<>()).add(course);
+            rowMap.computeIfAbsent(key, k -> new ArrayList<>()).add(row);
+        }
+
+        Sheet diffCourseSheet = workbook1.createSheet("SameStudentDiffCourse");
+        Row head = diffCourseSheet.createRow(0);
+        head.createCell(0).setCellValue("Student Name");
+        head.createCell(1).setCellValue("Mother Name");
+        head.createCell(2).setCellValue("Batch");
+        head.createCell(3).setCellValue("Centre Code");
+        head.createCell(4).setCellValue("Course");
+        head.createCell(5).setCellValue("StudentUniqueId");
+
+        int idx = 1;
+        for (Map.Entry<String, Set<String>> entry : studentMap.entrySet()) {
+            if (entry.getValue().size() > 1) {
+                List<Row> rows = rowMap.get(entry.getKey());
+                for (Row r : rows) {
+                    Row out = diffCourseSheet.createRow(idx++);
+                    out.createCell(0).setCellValue(df.formatCellValue(r.getCell(3)));
+                    out.createCell(1).setCellValue(df.formatCellValue(r.getCell(4)));
+                    out.createCell(2).setCellValue(df.formatCellValue(r.getCell(6)));
+                    out.createCell(3).setCellValue(df.formatCellValue(r.getCell(0)));
+                    out.createCell(4).setCellValue(df.formatCellValue(r.getCell(2)));
+                    out.createCell(5).setCellValue(df.formatCellValue(r.getCell(5)));
+                }
+            }
+        }
+
+        FileOutputStream fos = new FileOutputStream(outputFile);
+        workbook1.write(fos);
+        fos.close();
+        workbook1.close();
+        workbook.close();
+        fis.close();
+
+        System.out.println("✔ Output written to: " + outputFile);
+    }
+}
